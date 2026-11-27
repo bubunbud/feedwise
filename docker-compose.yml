@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: promafeb-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: promafeb
+      POSTGRES_PASSWORD: promafeb
+      POSTGRES_DB: promafeb
+    ports:
+      - "5433:5432"
+    volumes:
+      - promafeb_pg:/var/lib/postgresql/data
+
+volumes:
+  promafeb_pg:

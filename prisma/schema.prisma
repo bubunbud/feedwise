@@ -1,0 +1,263 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuestionType {
+  rating
+  single_choice
+  multiple_choice
+  text_field
+  text_area
+  date
+  checkbox
+}
+
+enum SubmissionMethod {
+  direct_customer
+  sales_interview
+}
+
+enum SubmissionStatus {
+  draft
+  submitted
+  reviewed
+}
+
+enum AttachmentType {
+  signature
+  stamp
+  other
+}
+
+model User {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         String
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  products    Product[]
+  questions   Question[]
+  submissions FeedbackSubmission[]
+  attachments FeedbackAttachment[]
+  auditLogs   AuditLog[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Product {
+  id          String    @id @default(uuid())
+  code        String    @unique
+  name        String
+  category    String
+  description   String  @db.Text
+  descriptionEn String? @map("description_en") @db.Text
+  imageUrl      String? @map("image_url")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String    @map("created_by")
+  createdBy   User      @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  questions   ProductQuestion[]
+  submissions FeedbackSubmission[]
+
+  @@index([category])
+  @@index([isActive])
+  @@map("products")
+}
+
+model Question {
+  id               String       @id @default(uuid())
+  code             String       @unique
+  section          String
+  questionText     String       @map("question_text") @db.Text
+  questionTextEn   String?      @map("question_text_en") @db.Text
+  description      String?      @db.Text
+  descriptionEn    String?      @map("description_en") @db.Text
+  note             String?      @db.Text
+  noteEn           String?      @map("note_en") @db.Text
+  type             QuestionType
+  isRequired       Boolean      @default(false) @map("is_required")
+  orderHint        Int          @default(0) @map("order_hint")
+  ratingMin        Int?         @map("rating_min")
+  ratingMax        Int?         @map("rating_max")
+  ratingHasNa      Boolean      @default(false) @map("rating_has_na")
+  ratingHasComment Boolean      @default(false) @map("rating_has_comment")
+  choiceMaxSelect  Int?         @map("choice_max_select")
+  emptyFallback    String?      @map("empty_fallback")
+  createdById      String       @map("created_by")
+  createdBy        User         @relation(fields: [createdById], references: [id])
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  deletedAt        DateTime?    @map("deleted_at")
+
+  options     QuestionOption[]
+  assignments ProductQuestion[]
+  answers     FeedbackAnswer[]
+
+  @@index([type])
+  @@index([section])
+  @@map("question_bank")
+}
+
+model QuestionOption {
+  id           String   @id @default(uuid())
+  questionId   String   @map("question_id")
+  question     Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  optionText   String   @map("option_text")
+  optionTextEn String?  @map("option_text_en")
+  optionValue  String   @map("option_value")
+  hasTextInput Boolean  @default(false) @map("has_text_input")
+  order        Int
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([questionId, order])
+  @@map("question_options")
+}
+
+model ProductQuestion {
+  id                   String   @id @default(uuid())
+  productId            String   @map("product_id")
+  questionId           String   @map("question_id")
+  product              Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  question             Question @relation(fields: [questionId], references: [id])
+  order                Int
+  isRequired           Boolean? @map("is_required")
+  sectionOverride        String?  @map("section_override")
+  questionTextOverride   String?  @map("question_text_override") @db.Text
+  questionTextOverrideEn String?  @map("question_text_override_en") @db.Text
+  noteOverride           String?  @map("note_override") @db.Text
+  noteOverrideEn         String?  @map("note_override_en") @db.Text
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@unique([productId, questionId])
+  @@index([productId, order])
+  @@map("product_questions")
+}
+
+model FeedbackSubmission {
+  id                     String           @id @default(uuid())
+  productId              String           @map("product_id")
+  product                Product          @relation(fields: [productId], references: [id])
+  submissionCode         String           @unique @map("submission_code")
+  resumeToken            String           @unique @map("resume_token")
+  respondentName         String           @default("") @map("respondent_name")
+  respondentOrganization String?          @map("respondent_organization")
+  respondentCity         String?          @map("respondent_city")
+  respondentCountry      String?          @map("respondent_country") @db.VarChar(2)
+  respondentPosition     String?          @map("respondent_position")
+  respondentPhone        String?          @map("respondent_phone")
+  respondentEmail        String?          @map("respondent_email")
+  submittedByUserId      String?          @map("submitted_by_user_id")
+  submittedBy            User?            @relation(fields: [submittedByUserId], references: [id])
+  submissionMethod       SubmissionMethod @map("submission_method")
+  submissionDate         DateTime         @db.Date @map("submission_date")
+  signatureDate          DateTime?        @db.Date @map("signature_date")
+  status                 SubmissionStatus @default(draft)
+  internalNote           String?          @map("internal_note") @db.Text
+  startedAt              DateTime         @default(now()) @map("started_at")
+  submittedAt            DateTime?        @map("submitted_at")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+
+  answers     FeedbackAnswer[]
+  attachments FeedbackAttachment[]
+
+  @@index([productId])
+  @@index([submissionDate])
+  @@index([status])
+  @@index([submittedByUserId])
+  @@map("feedback_submissions")
+}
+
+model FeedbackAnswer {
+  id            String             @id @default(uuid())
+  submissionId  String             @map("submission_id")
+  questionId    String             @map("question_id")
+  submission    FeedbackSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question      Question           @relation(fields: [questionId], references: [id])
+  answerText    String?            @map("answer_text") @db.Text
+  answerNumber  Decimal?           @map("answer_number") @db.Decimal(10, 2)
+  answerBoolean Boolean?           @map("answer_boolean")
+  answerDate    DateTime?          @map("answer_date") @db.Date
+  answerJson    Json?              @map("answer_json")
+  isNa          Boolean            @default(false) @map("is_na")
+  comment       String?            @db.Text
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  @@unique([submissionId, questionId])
+  @@index([questionId])
+  @@index([answerNumber])
+  @@map("feedback_answers")
+}
+
+model FeedbackAttachment {
+  id           String             @id @default(uuid())
+  submissionId String             @map("submission_id")
+  submission   FeedbackSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  fileType     AttachmentType     @map("file_type")
+  fileName     String             @map("file_name")
+  filePath     String             @map("file_path")
+  fileSize     Int                @map("file_size")
+  mimeType     String             @map("mime_type")
+  uploadedById String?            @map("uploaded_by")
+  uploadedBy   User?              @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  @@index([submissionId])
+  @@index([fileType])
+  @@map("feedback_attachments")
+}
+
+model AccessRole {
+  code      String   @id
+  name      String
+  locked    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("access_roles")
+}
+
+model RolePermission {
+  role       String
+  permission String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([role, permission])
+  @@index([role])
+  @@map("role_permissions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?  @map("user_id")
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  changes    Json?
+  ipAddress  String?  @map("ip_address")
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
